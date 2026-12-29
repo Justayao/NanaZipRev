@@ -10,7 +10,6 @@
 namespace winrt
 {
     using Windows::Foundation::IInspectable;
-    using Windows::Services::Store::StoreContext;
     using Windows::System::DispatcherQueue;
     using Windows::UI::Xaml::RoutedEventArgs;
 }
@@ -78,10 +77,6 @@ namespace winrt::NanaZip::Modern::implementation
             winrt::IInspectable const& sender,
             winrt::RoutedEventArgs const& e);
 
-        void SponsorButtonClick(
-            winrt::IInspectable const& sender,
-            winrt::RoutedEventArgs const& e);
-
         // Follows the vault setting, which the file manager reads and hands
         // over: this library does not link the vault core.
         void SetVaultButtonVisibility(
@@ -97,11 +92,6 @@ namespace winrt::NanaZip::Modern::implementation
         HWND m_WindowHandle;
         HMENU m_MoreMenu;
         winrt::DispatcherQueue m_DispatcherQueue = nullptr;
-        winrt::StoreContext m_StoreContext = nullptr;
-
-        bool CheckSponsorEditionLicense();
-
-        void RefreshSponsorButtonContent();
 
         void RefreshButtonLabels();
     };
