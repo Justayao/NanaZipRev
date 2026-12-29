@@ -1,0 +1,90 @@
+name: Custom Build (no sponsor button)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+  push:
+    branches:
+      - nanazip-rev
+    paths-ignore:
+      - 'remove-sponsor-button.patch'
+      - 'custom-build.yml'
+      - '**/*.md'
+
+concurrency:
+  group: custom-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      POWERSHELL_TELEMETRY_OPTOUT: 1
+    steps:
+      - name: Checkout upstream NanaZipRev
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: kaixinol/NanaZipRev
+          ref: nanazip-rev
+          submodules: recursive
+
+      - name: Apply no-sponsor-button patch
+        shell: pwsh
+        run: |
+          $url = "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/remove-sponsor-button.patch"
+          Invoke-WebRequest -Uri $url -OutFile patch.patch
+          git apply --3way --whitespace=nowarn patch.patch
+          if ($LASTEXITCODE -ne 0) { throw "patch failed to apply (upstream changed the sponsor code)" }
+          git --no-pager diff --stat
+          $numstat = git --no-pager diff --numstat
+          $added = ($numstat | ForEach-Object { [int](($_ -split "`t")[0]) } | Measure-Object -Sum).Sum
+          if ($added -ne 0) { throw "unexpected added lines: $added" }
+          Write-Host "patch applied, deletions only"
+
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Clear local NuGet cache (workaround for failed restores on windows-latest)
+        run: dotnet nuget locals all --clear
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            ~\.nuget\packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'NanaZip.Project/*.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Build
+        run: MSBuild -binaryLogger:Output\BuildAllTargets.binlog -m BuildAllTargets.proj
+
+      - name: Upload MSIX Bundle
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: NanaZip_Mainline_ApplicationPackages
+          path: Output/Binaries/AppPackages
+          compression-level: 0
+
+      - name: Upload Extension Package Installer
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: NanaZip_Mainline_ExtensionPackageInstaller
+          path: Output/NanaZip.ExtensionPackage_*.exe
+          compression-level: 0
+
+      - name: Upload MSBuild Build Process Binary Log
+        uses: actions/upload-artifact@v7.0.1
+        if: "!cancelled()"
+        with:
+          name: NanaZip_Mainline_BuildBinaryLog
+          path: Output/BuildAllTargets.binlog
+          compression-level: 0
+
+      - name: Upload Portable Binaries
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: NanaZip_Mainline_PortableBinaries
+          path: Output/Binaries/Root/Binaries
+          compression-level: 0
